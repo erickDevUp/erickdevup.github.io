@@ -6,11 +6,9 @@
   var artImg = document.querySelector('.art-scale img');
   var artWrap = document.querySelector('.artwrap');
   var canvas = document.getElementById('dust');
-  var glintCanvas = document.getElementById('glint');
-  if (!artImg || !canvas || !artScale || !artWrap || !glintCanvas) return;
+  if (!artImg || !canvas || !artScale || !artWrap) return;
   var ctx = canvas.getContext('2d');
-  var gctx = glintCanvas.getContext('2d');
-  if (!ctx || !gctx) return;
+  if (!ctx) return;
 
   var TAU = Math.PI * 2;
   var RING_RATIO = 0.127; // outer photon-ring radius as a fraction of displayed image width
@@ -22,14 +20,6 @@
   var LIT_W = 0.895;     // lit bbox width as a fraction of the frame width
   var LIT_H = 0.212;     // lit bbox height as a fraction of the frame height
   var REDUCED_SCALE = 0.97; // static in-column fit for reduced motion
-  var GLINT_PERIOD = 40;  // seconds per revolution of the ring glint
-  var GLINT_SPAN = 0.78;  // primary arc angular span (radians)
-  var GLINT_SPAN_MINOR = 0.55;
-  var GLINT_BASE_R = 256; // raster radius of the pre-rendered glow sprites
-  var GLINT_SPRITE_SIZE = 700;
-  var PULSE_PERIOD = 6;   // seconds per glow breath
-  var PULSE_BASE = 0.16;  // peak glow alpha at neutral pulse
-  var PULSE_SWING = 0.23; // +-23% opacity swing
   var fitScale = ZOOM_START;
   var W = 0, H = 0, DPR = 1;
   var emit = [], field = [];
@@ -217,9 +207,6 @@
     canvas.height = Math.max(1, Math.round(H * DPR));
     // Draw in device pixels so sprite blits stay 1:1.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    glintCanvas.width = canvas.width;
-    glintCanvas.height = canvas.height;
-    gctx.setTransform(1, 0, 0, 1, 0, 0);
     measureFit();
     makeParticles();
     if (reduceQuery.matches) applyTransform(REDUCED_SCALE);
@@ -267,107 +254,6 @@
     applyTransform(scale);
   }
 
-  function drawArc(c, cx, cy, R, center, span, strength) {
-    if (R <= 0 || strength <= 0) return;
-    var steps = 16;
-    var start = center - span / 2;
-    var passes = [
-      { w: R * 0.42, a: 0.10 },
-      { w: R * 0.22, a: 0.20 },
-      { w: R * 0.10, a: 0.34 },
-      { w: R * 0.04, a: 0.36 }
-    ];
-    c.lineCap = 'butt';
-    for (var pi = 0; pi < passes.length; pi++) {
-      var pass = passes[pi];
-      c.lineWidth = Math.max(1, pass.w);
-      for (var s = 0; s < steps; s++) {
-        var t0 = start + span * (s / steps);
-        var t1 = start + span * ((s + 1) / steps);
-        var mid = (s + 0.5) / steps;
-        var prof = Math.cos((mid - 0.5) * Math.PI);
-        var a = pass.a * strength * prof * prof;
-        if (a <= 0.002) continue;
-        c.strokeStyle = 'rgba(255,255,255,' + a.toFixed(4) + ')';
-        c.beginPath();
-        c.arc(cx, cy, R, t0, t1);
-        c.stroke();
-      }
-    }
-  }
-
-  /* Pre-render the glint arc and the soft glow ring once; each frame only
-     blits and rotates them, keeping the animation cheap at 60fps. */
-  function buildGlintSprite() {
-    var c = document.createElement('canvas');
-    c.width = c.height = GLINT_SPRITE_SIZE;
-    drawArc(c.getContext('2d'), GLINT_SPRITE_SIZE / 2, GLINT_SPRITE_SIZE / 2,
-      GLINT_BASE_R, 0, GLINT_SPAN, 1);
-    return c;
-  }
-
-  function buildPulseSprite() {
-    var c = document.createElement('canvas');
-    c.width = c.height = GLINT_SPRITE_SIZE;
-    var x = c.getContext('2d');
-    var mid = GLINT_SPRITE_SIZE / 2;
-    var R = GLINT_BASE_R;
-    var glowW = R * 0.22;
-    var inner = Math.max(0, R - glowW * 1.5);
-    var outer = R + glowW * 1.5;
-    var g = x.createRadialGradient(mid, mid, inner, mid, mid, outer);
-    g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.24, 'rgba(255,255,255,0.35)');
-    g.addColorStop(0.5, 'rgba(255,255,255,1)');
-    g.addColorStop(0.76, 'rgba(255,255,255,0.35)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = g;
-    x.beginPath();
-    x.arc(mid, mid, outer, 0, TAU);
-    x.fill();
-    return c;
-  }
-
-  var glintSprite = buildGlintSprite();
-  var pulseSprite = buildPulseSprite();
-  gctx.imageSmoothingEnabled = true;
-  gctx.imageSmoothingQuality = 'low';
-
-  function drawRing(hole) {
-    gctx.setTransform(1, 0, 0, 1, 0, 0);
-    gctx.clearRect(0, 0, glintCanvas.width, glintCanvas.height);
-    var cx = hole.x * DPR;
-    var cy = hole.y * DPR;
-    var R = hole.ring * DPR;
-    if (R <= 0) return;
-    var sc = R / GLINT_BASE_R;
-    var gsc = R * 1.05 / GLINT_BASE_R;
-    var half = GLINT_SPRITE_SIZE * sc / 2;
-
-    // Soft feathered ring glow breathing slowly.
-    var pulse = 1 + PULSE_SWING * Math.sin(time * TAU / PULSE_PERIOD);
-    gctx.globalAlpha = PULSE_BASE * pulse;
-    gctx.drawImage(pulseSprite, cx - half, cy - half, half * 2, half * 2);
-    gctx.globalAlpha = 1;
-
-    // Slow orbiting specular glint along the outer photon ring, plus a fainter opposite arc.
-    var angle = (time * TAU / GLINT_PERIOD) - 0.6;
-    gctx.save();
-    gctx.translate(cx, cy);
-    gctx.rotate(angle);
-    gctx.scale(gsc, gsc);
-    gctx.drawImage(glintSprite, -GLINT_SPRITE_SIZE / 2, -GLINT_SPRITE_SIZE / 2);
-    gctx.restore();
-
-    gctx.save();
-    gctx.globalAlpha = 0.38;
-    gctx.translate(cx, cy);
-    gctx.rotate(angle + Math.PI);
-    gctx.scale(gsc, gsc);
-    gctx.drawImage(glintSprite, -GLINT_SPRITE_SIZE / 2, -GLINT_SPRITE_SIZE / 2);
-    gctx.restore();
-  }
-
   function frame(now) {
     if (!running) return;
     if (!last) last = now;
@@ -378,7 +264,6 @@
     applyZoom();
 
     var hole = holeGeometry();
-    drawRing(hole);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff';
 
@@ -437,7 +322,6 @@
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    gctx.clearRect(0, 0, glintCanvas.width, glintCanvas.height);
   }
 
   function resetZoom() {
@@ -445,7 +329,15 @@
     applyTransform(REDUCED_SCALE);
   }
 
+  function syncArtSrc() {
+    var current = artImg.getAttribute('src') || '';
+    var base = current.slice(0, current.lastIndexOf('/') + 1);
+    var want = base + (reduceQuery.matches ? 'art-blackhole.png' : 'art-blackhole.webp');
+    if (current !== want) artImg.src = want;
+  }
+
   function applyMotion() {
+    syncArtSrc();
     if (reduceQuery.matches) {
       stop();
       resetZoom();
