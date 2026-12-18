@@ -14,7 +14,7 @@
   var HOLE_X = 0.501, HOLE_Y = 0.491; // black hole center in image coordinates
   var ZOOM_START = 0.58; // far away at first; halo fully visible at every scale
   var ZOOM_FIT = 0.97;   // fit limit: full lit halo still inside the frame
-  var ZOOM_TAU = 75;     // seconds; slow creeping approach
+  var ZOOM_TAU = 50;     // seconds; moderately quicker slow approach, still creeping
   var artScale = document.querySelector('.art-scale');
   var artWrap = document.querySelector('.artwrap');
   var W = 0, H = 0, DPR = 1;
