@@ -1,0 +1,244 @@
+:root {
+  --bg: #0a0a0b;
+  --fg: #f2f2f2;
+  --dim: #8a8a8a;
+  --line: rgba(242, 242, 242, .18);
+  --hot: #e8703a;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
+  --ui: system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { background: var(--bg); }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--serif);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 34px 34px 30px;
+  overflow: hidden;
+  position: relative;
+}
+
+@media (max-width: 760px) {
+  .page { padding: 24px 20px; }
+}
+
+/* ---- header ---- */
+.brand {
+  margin: 0 0 30px;
+  font-family: var(--serif);
+  font-size: 29px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.1;
+}
+
+.brand span { color: var(--dim); }
+
+@media (max-width: 760px) {
+  .brand { font-size: 26px; margin-bottom: 24px; }
+}
+
+/* ---- layout ---- */
+.wrap {
+  display: grid;
+  grid-template-columns: 1.04fr .96fr;
+  gap: 46px;
+  align-items: start;
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 760px) {
+  .wrap { grid-template-columns: 1fr; gap: 22px; }
+}
+
+/* ---- bio header + language switch ---- */
+.biohead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 7px;
+  margin-bottom: 16px;
+}
+
+.biohead .t { font: 400 13px/1 var(--ui); color: var(--dim); }
+
+.langs {
+  display: flex;
+  gap: 14px;
+  font: 400 13px/1 var(--ui);
+  color: var(--dim);
+}
+
+.langs a,
+.langs .on {
+  color: inherit;
+  text-decoration: none;
+  padding: 0 0 2px;
+  border-bottom: 1px solid transparent;
+}
+
+.langs a:hover { color: var(--fg); border-bottom-color: var(--line); }
+.langs .on { color: var(--fg); border-bottom-color: var(--fg); }
+
+/* ---- text ---- */
+p {
+  margin: 0 0 15px;
+  font-size: 16.5px;
+  line-height: 1.62;
+}
+
+p b { font-weight: 700; }
+
+a {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+}
+
+a:hover { border-color: var(--hot); color: var(--hot); }
+
+a:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: 3px;
+  border-radius: 1px;
+}
+
+h2 {
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  line-height: 1.3;
+  margin: 32px 0 12px;
+}
+
+ul.notes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  columns: 2;
+  column-gap: 28px;
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+
+ul.notes li {
+  margin: 0 0 9px;
+  break-inside: avoid;
+}
+
+ul.notes li::before {
+  content: "–";
+  color: var(--dim);
+  margin-right: 8px;
+}
+
+ul.notes li a { border: 0; }
+
+ul.contact {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+
+ul.contact li::before {
+  content: "–";
+  color: var(--dim);
+  margin-right: 8px;
+}
+
+ul.contact li a { border: 0; }
+
+/* ---- art ---- */
+.artwrap {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .artwrap { aspect-ratio: 4 / 5; }
+}
+
+.artwrap img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  animation: breathe 9s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1.01); }
+  50% { transform: scale(1.045); }
+}
+
+.artwrap canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cap {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  font: 400 10.5px/1.5 var(--mono);
+  color: var(--dim);
+  text-align: right;
+  z-index: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artwrap img { animation: none; }
+}
+
+/* ---- footer ---- */
+.site-foot {
+  position: relative;
+  z-index: 2;
+  margin-top: 44px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font: 400 12px/1.5 var(--ui);
+  color: var(--dim);
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  padding: 8px 12px;
+  background: var(--fg);
+  color: var(--bg);
+  font: 600 13px/1 var(--ui);
+  border: 0;
+  z-index: 10;
+}
+
+.skip:focus { left: 12px; }
