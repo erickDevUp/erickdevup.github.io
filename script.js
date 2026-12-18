@@ -8,9 +8,10 @@
   var ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  var HALO_ASPECT = 1.8; // elliptical halo, wider than tall like the disk
+  var TAU = Math.PI * 2;
+  var RING_RATIO = 0.162; // bright ring radius as a fraction of displayed image width
   var W = 0, H = 0, DPR = 1;
-  var halo = [], field = [];
+  var emit = [], field = [];
   var time = 0, last = 0, raf = 0, running = false;
 
   var DUST_TYPES = {
@@ -19,8 +20,8 @@
     bright: { rMin: 1.4, rMax: 2.0, aMin: 0.82, aMax: 0.98 }
   };
 
-  /* Pre-render dot sprites once at every integer pixel size we need, then
-     blit them 1:1 (integer device pixels) each frame. */
+  /* Pre-render dot sprites once at every integer device-pixel size we need,
+     then blit them 1:1 each frame. */
   function makeMaster(size, coreRadius, glow) {
     var c = document.createElement('canvas');
     c.width = c.height = size;
@@ -82,10 +83,9 @@
     p.radius = t.rMin + Math.pow(Math.random(), 1.5) * (t.rMax - t.rMin);
     p.alpha = t.aMin + Math.random() * (t.aMax - t.aMin);
     p.twinkleSpeed = 0.5 + Math.random() * 1.4;
-    p.phase = Math.random() * Math.PI * 2;
+    p.phase = Math.random() * TAU;
 
     if (p.isSmall) {
-      // 1-3 device px specks; fillRect is the fastest path for 80% of dots.
       p.devSize = Math.max(1, Math.round(p.radius * 2 * DPR));
     } else {
       var ratio = type === 'bright' ? GLOW_RATIO : DOT_RATIO;
@@ -97,58 +97,81 @@
     return p;
   }
 
-  function holeCenter() {
+  /* The hole center and ring radius follow the live art rect, so the emission
+     stays glued to the art through sticky scroll, resize and the slow zoom. */
+  function holeGeometry() {
     var r = artImg.getBoundingClientRect();
     return {
       x: r.left + r.width / 2,
       y: r.top + r.height / 2,
-      ring: r.width * 0.195
+      ring: r.width * RING_RATIO
     };
   }
 
-  function maxEllipticalRadius(cx, cy) {
-    var corners = [[0, 0], [W, 0], [0, H], [W, H]];
-    var max = 0;
-    for (var i = 0; i < corners.length; i++) {
-      var dx = (corners[i][0] - cx) / HALO_ASPECT;
-      var dy = corners[i][1] - cy;
-      var d = Math.sqrt(dx * dx + dy * dy);
-      if (d > max) max = d;
+  /* Place one emitted speck right on its source (ring, disk band, shadow rim
+     or halo band) with an outward trajectory in ring-radius units. */
+  function spawnEmission(p, initial) {
+    var r = Math.random();
+    var theta, r0, speedScale = 1;
+
+    if (r < 0.36) {
+      // Bright photon ring around the shadow.
+      theta = Math.random() * TAU;
+      r0 = 1.0 + (Math.random() - 0.5) * 0.03;
+      p.sx = Math.cos(theta) * r0;
+      p.sy = Math.sin(theta) * r0;
+      p.phi = theta + (Math.random() - 0.5) * 0.18;
+      p.curl = (Math.random() - 0.5) * 0.055;
+    } else if (r < 0.64) {
+      // Horizontal accretion disk band, from the ring out to ~3R.
+      var side = Math.random() < 0.5 ? -1 : 1;
+      var mag = 1.0 + Math.pow(Math.random(), 1.7) * 2.0;
+      p.sx = side * mag;
+      p.sy = (Math.random() * 2 - 1) * 0.055;
+      p.phi = Math.atan2(p.sy, p.sx) + (Math.random() - 0.5) * 0.34;
+      p.curl = (Math.random() - 0.5) * 0.04;
+    } else if (r < 0.90) {
+      // From the black hole itself: shadow interior near the rim.
+      theta = Math.random() * TAU;
+      r0 = 0.35 + Math.pow(Math.random(), 0.7) * 0.62;
+      p.sx = Math.cos(theta) * r0;
+      p.sy = Math.sin(theta) * r0;
+      p.phi = theta + (Math.random() - 0.5) * 0.22;
+      p.curl = (Math.random() - 0.5) * 0.06;
+      speedScale = 0.8;
+    } else {
+      // A few start in the halo band just outside the ring.
+      theta = Math.random() * TAU;
+      r0 = 1.02 + Math.random() * 0.45;
+      p.sx = Math.cos(theta) * r0;
+      p.sy = Math.sin(theta) * r0;
+      p.phi = theta + (Math.random() - 0.5) * 0.2;
+      p.curl = (Math.random() - 0.5) * 0.05;
     }
-    return max;
+
+    p.v0 = (0.55 + Math.random() * 0.55) * speedScale; // ring radii per second near the source
+    // Most specks stay in a thick band near their source; a smaller share
+    // travels farther to carry the spray out across the page.
+    p.scaleD = Math.random() < 0.24 ? 3.6 : 0.7;
+    var span = 1 - Math.exp(-16 / p.scaleD);
+    p.maxD = Math.max(0.25, -Math.log(1 - Math.random() * span) * p.scaleD);
+    p.d = initial ? p.maxD * Math.pow(Math.random(), 2.2) : 0;
   }
 
   function makeParticles() {
-    var hole = holeCenter();
-    var rMin = Math.max(hole.ring * 1.02, 36);
-    var rMax = Math.max(maxEllipticalRadius(hole.x, hole.y) * 1.12, rMin + 300);
-
     // More particles on larger viewports, always a multiple of 10.
     var total = Math.round((W * H) / 430 / 10) * 10;
     total = Math.max(500, Math.min(4000, total));
-    var haloCount = Math.round((total * 0.91) / 10) * 10;
-    var fieldCount = total - haloCount;
+    var emitCount = Math.round((total * 0.91) / 10) * 10;
+    var fieldCount = total - emitCount;
 
-    // Steep decaying radial density: a thick cloud hugs the bright ring.
-    var scale = Math.max(hole.ring * 0.65, 0.04 * Math.min(W, H));
-    var span = 1 - Math.exp(-(rMax - rMin) / scale);
-
-    halo = [];
+    emit = [];
     field = [];
 
-    for (var i = 0; i < haloCount; i++) {
-      var r = rMin - scale * Math.log(1 - Math.random() * span);
-      // A small fraction drifts outward from the ring like radiation.
-      var out = Math.random() < 0.18 ? 0.8 + Math.random() * 2.2 : 0;
-      halo.push(makeParticle(i, {
-        r: r,
-        theta: Math.random() * Math.PI * 2,
-        // Inner particles orbit a bit faster than outer ones.
-        omega: (0.02 + 0.075 * (rMin / r)) * (0.85 + Math.random() * 0.3),
-        out: out,
-        outCap: out ? rMin + scale * 3.2 : 0,
-        rReset: rMin * (0.98 + Math.random() * 0.12)
-      }));
+    for (var i = 0; i < emitCount; i++) {
+      var p = makeParticle(i, {});
+      spawnEmission(p, true);
+      emit.push(p);
     }
 
     for (var j = 0; j < fieldCount; j++) {
@@ -175,11 +198,11 @@
     makeParticles();
   }
 
-  function drawParticle(p, x, y) {
+  function drawParticle(p, x, y, fade) {
     var twinkle = 0.72 + 0.28 * Math.sin(time * p.twinkleSpeed + p.phase);
     var px = Math.round(x * DPR);
     var py = Math.round(y * DPR);
-    ctx.globalAlpha = p.alpha * twinkle;
+    ctx.globalAlpha = p.alpha * twinkle * fade;
 
     if (p.isSmall) {
       ctx.fillRect(px, py, p.devSize, p.devSize);
@@ -195,10 +218,8 @@
     last = now;
     time += dt;
 
-    var hole = holeCenter();
-    var ow = canvas.width;
-    var oh = canvas.height;
-    ctx.clearRect(0, 0, ow, oh);
+    var hole = holeGeometry();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff';
 
     for (var i = 0; i < field.length; i++) {
@@ -209,19 +230,25 @@
       else if (f.x > W + 4) f.x = -4;
       if (f.y < -4) f.y = H + 4;
       else if (f.y > H + 4) f.y = -4;
-      drawParticle(f, f.x, f.y);
+      drawParticle(f, f.x, f.y, 1);
     }
 
-    for (var j = 0; j < halo.length; j++) {
-      var p = halo[j];
-      p.theta += p.omega * dt;
-      if (p.out) {
-        p.r += p.out * dt;
-        if (p.r > p.outCap) p.r = p.rReset;
-      }
-      var x = hole.x + p.r * HALO_ASPECT * Math.cos(p.theta);
-      var y = hole.y + p.r * Math.sin(p.theta);
-      drawParticle(p, x, y);
+    for (var j = 0; j < emit.length; j++) {
+      var p = emit[j];
+      // Outward travel that slows with distance, then re-emits at the source.
+      p.d += (p.v0 / (1 + 0.25 * p.d)) * dt;
+      if (p.d >= p.maxD) spawnEmission(p, false);
+
+      var distFade = 1 / (1 + p.d / 2.2);
+      var fadeZone = Math.min(0.5, p.maxD * 0.35);
+      var lifeFade = p.d > p.maxD - fadeZone
+        ? Math.max(0, (p.maxD - p.d) / fadeZone)
+        : 1;
+
+      var phi = p.phi + p.curl * p.d;
+      var nx = p.sx + p.d * Math.cos(phi);
+      var ny = p.sy + p.d * Math.sin(phi);
+      drawParticle(p, hole.x + nx * hole.ring, hole.y + ny * hole.ring, distFade * lifeFade);
     }
 
     ctx.globalAlpha = 1;
