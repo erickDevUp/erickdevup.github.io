@@ -2,9 +2,11 @@
   'use strict';
 
   var reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var artImg = document.querySelector('.artwrap img');
+  var artScale = document.querySelector('.art-scale');
+  var artImg = document.querySelector('.art-scale img');
+  var artWrap = document.querySelector('.artwrap');
   var canvas = document.getElementById('dust');
-  if (!artImg || !canvas) return;
+  if (!artImg || !canvas || !artScale || !artWrap) return;
   var ctx = canvas.getContext('2d');
   if (!ctx) return;
 
@@ -13,10 +15,12 @@
   var IMG_W = 1376, IMG_H = 1840;
   var HOLE_X = 0.501, HOLE_Y = 0.491; // black hole center in image coordinates
   var ZOOM_START = 0.58; // far away at first; halo fully visible at every scale
-  var ZOOM_FIT = 0.97;   // fit limit: full lit halo still inside the frame
   var ZOOM_TAU = 10;     // seconds; clearly perceptible approach that still eases out
-  var artScale = document.querySelector('.art-scale');
-  var artWrap = document.querySelector('.artwrap');
+  var ZOOM_WIDTH = 0.70; // final lit halo width as a fraction of viewport width
+  var LIT_W = 0.895;     // lit bbox width as a fraction of the frame width
+  var LIT_H = 0.212;     // lit bbox height as a fraction of the frame height
+  var REDUCED_SCALE = 0.97; // static in-column fit for reduced motion
+  var fitScale = ZOOM_START;
   var W = 0, H = 0, DPR = 1;
   var emit = [], field = [];
   var time = 0, zoomTime = 0, last = 0, raf = 0, running = false;
@@ -203,7 +207,10 @@
     canvas.height = Math.max(1, Math.round(H * DPR));
     // Draw in device pixels so sprite blits stay 1:1.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    measureFit();
     makeParticles();
+    if (reduceQuery.matches) applyTransform(REDUCED_SCALE, true);
+    else applyZoom();
   }
 
   function drawParticle(p, x, y, fade) {
@@ -219,13 +226,41 @@
     }
   }
 
-  function setScale(v) {
-    if (artScale) artScale.style.transform = 'scale(' + v.toFixed(5) + ')';
+  function measureFit() {
+    var r = artWrap.getBoundingClientRect();
+    if (!r.width || !r.height) {
+      fitScale = ZOOM_START;
+      return;
+    }
+    var horizontal = (ZOOM_WIDTH * window.innerWidth) / (LIT_W * r.width);
+    var margin = Math.max(16, Math.min(window.innerWidth, window.innerHeight) * 0.06);
+    var vertical = Math.max(1, window.innerHeight - margin * 2) / (LIT_H * r.height);
+    fitScale = Math.max(ZOOM_START, Math.min(horizontal, vertical));
+  }
+
+  function applyTransform(scale, reduced) {
+    var r = artWrap.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    artScale.style.left = r.left + 'px';
+    artScale.style.top = r.top + 'px';
+    artScale.style.width = r.width + 'px';
+    artScale.style.height = r.height + 'px';
+    var p = 0;
+    if (!reduced) {
+      var span = fitScale - ZOOM_START;
+      p = span > 0 ? Math.max(0, Math.min(1, (scale - ZOOM_START) / span)) : 1;
+    }
+    var baseCx = r.left + r.width / 2;
+    var baseCy = r.top + r.height / 2;
+    var dx = (window.innerWidth / 2 - baseCx) * p;
+    var dy = (window.innerHeight / 2 - baseCy) * p;
+    artScale.style.transform = 'translate(' + dx.toFixed(2) + 'px, ' + dy.toFixed(2) +
+      'px) scale(' + scale.toFixed(5) + ')';
   }
 
   function applyZoom() {
-    var scale = ZOOM_FIT - (ZOOM_FIT - ZOOM_START) * Math.exp(-zoomTime / ZOOM_TAU);
-    setScale(scale);
+    var scale = fitScale - (fitScale - ZOOM_START) * Math.exp(-zoomTime / ZOOM_TAU);
+    applyTransform(scale, false);
   }
 
   function frame(now) {
@@ -234,10 +269,8 @@
     var dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     time += dt;
-    if (artInView) {
-      zoomTime += dt;
-      applyZoom();
-    }
+    if (artInView) zoomTime += dt;
+    applyZoom();
 
     var hole = holeGeometry();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -302,7 +335,7 @@
 
   function resetZoom() {
     zoomTime = 0;
-    setScale(ZOOM_FIT);
+    applyTransform(REDUCED_SCALE, true);
   }
 
   function applyMotion() {
@@ -316,11 +349,19 @@
 
   var rt;
   window.addEventListener('resize', function () {
+    measureFit();
+    if (reduceQuery.matches) applyTransform(REDUCED_SCALE, true);
+    else applyZoom();
     clearTimeout(rt);
     rt = setTimeout(function () {
       size();
     }, 180);
   });
+
+  window.addEventListener('scroll', function () {
+    if (!reduceQuery.matches) return;
+    applyTransform(REDUCED_SCALE, true);
+  }, { passive: true });
 
   if (reduceQuery.addEventListener) {
     reduceQuery.addEventListener('change', applyMotion);
@@ -328,7 +369,6 @@
     reduceQuery.addListener(applyMotion);
   }
 
-  setScale(reduceQuery.matches ? ZOOM_FIT : ZOOM_START);
   size();
   applyMotion();
 })();

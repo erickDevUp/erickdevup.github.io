@@ -26,9 +26,8 @@ body {
   max-width: 1180px;
   margin: 0 auto;
   padding: 34px 34px 30px;
-  overflow-x: clip;
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 /* ---- full-viewport particle layer ---- */
@@ -70,6 +69,11 @@ body {
   align-items: start;
   position: relative;
   z-index: 2;
+}
+
+.col-bio {
+  position: relative;
+  z-index: 3;
 }
 
 @media (max-width: 760px) {
@@ -182,6 +186,14 @@ ul.contact li::before {
 ul.contact li a { border: 0; }
 
 /* ---- art ---- */
+.art-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
 .artwrap {
   position: sticky;
   top: 28px;
@@ -189,7 +201,6 @@ ul.contact li a { border: 0; }
   width: min(100%, calc((100vh - 140px) * .75));
   margin: 0;
   aspect-ratio: 3 / 4;
-  overflow: hidden;
 }
 
 @media (max-width: 760px) {
@@ -203,7 +214,10 @@ ul.contact li a { border: 0; }
 
 .art-scale {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
   transform-origin: 50% 50%;
   transform: scale(.58);
   will-change: transform;
