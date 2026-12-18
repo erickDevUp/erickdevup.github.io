@@ -67,13 +67,13 @@
     var rMax = Math.max(maxEllipticalRadius(hole.x, hole.y) * 1.12, rMin + 300);
 
     // More particles on larger viewports, always a multiple of 10.
-    var total = Math.round((W * H) / 1600 / 10) * 10;
-    total = Math.max(200, Math.min(800, total));
-    var haloCount = Math.round((total * 0.72) / 10) * 10;
+    var total = Math.round((W * H) / 1000 / 10) * 10;
+    total = Math.max(300, Math.min(2000, total));
+    var haloCount = Math.round((total * 0.85) / 10) * 10;
     var fieldCount = total - haloCount;
 
     // Decaying radial density: most halo dust hugs the bright ring.
-    var scale = Math.max(hole.ring * 1.45, 0.12 * Math.min(W, H));
+    var scale = Math.max(hole.ring * 0.9, 0.06 * Math.min(W, H));
     var span = 1 - Math.exp(-(rMax - rMin) / scale);
 
     halo = [];
@@ -81,11 +81,16 @@
 
     for (var i = 0; i < haloCount; i++) {
       var r = rMin - scale * Math.log(1 - Math.random() * span);
+      // A small fraction drifts outward from the ring like radiation.
+      var out = Math.random() < 0.18 ? 0.8 + Math.random() * 2.2 : 0;
       halo.push(makeParticle(i, {
         r: r,
         theta: Math.random() * Math.PI * 2,
         // Inner particles orbit a bit faster than outer ones.
-        omega: (0.02 + 0.075 * (rMin / r)) * (0.85 + Math.random() * 0.3)
+        omega: (0.02 + 0.075 * (rMin / r)) * (0.85 + Math.random() * 0.3),
+        out: out,
+        outCap: out ? rMin + scale * 3.2 : 0,
+        rReset: rMin * (0.98 + Math.random() * 0.12)
       }));
     }
 
@@ -153,6 +158,10 @@
     for (var j = 0; j < halo.length; j++) {
       var p = halo[j];
       p.theta += p.omega * dt;
+      if (p.out) {
+        p.r += p.out * dt;
+        if (p.r > p.outCap) p.r = p.rReset;
+      }
       var x = hole.x + p.r * HALO_ASPECT * Math.cos(p.theta);
       var y = hole.y + p.r * Math.sin(p.theta);
       drawParticle(p, x, y);
