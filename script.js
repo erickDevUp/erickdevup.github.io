@@ -14,7 +14,7 @@
   var HOLE_X = 0.501, HOLE_Y = 0.491; // black hole center in image coordinates
   var ZOOM_START = 0.58; // far away at first; halo fully visible at every scale
   var ZOOM_FIT = 0.97;   // fit limit: full lit halo still inside the frame
-  var ZOOM_TAU = 50;     // seconds; moderately quicker slow approach, still creeping
+  var ZOOM_TAU = 25;     // seconds; twice as quick, still a slow decelerating approach
   var artScale = document.querySelector('.art-scale');
   var artWrap = document.querySelector('.artwrap');
   var W = 0, H = 0, DPR = 1;
@@ -33,28 +33,16 @@
 
   var DUST_TYPES = {
     small: { rMin: 0.35, rMax: 0.85, aMin: 0.16, aMax: 0.48 },
-    medium: { rMin: 1.0, rMax: 1.3, aMin: 0.55, aMax: 0.78 },
-    large: { rMin: 2.0, rMax: 2.8, aMin: 0.82, aMax: 0.98 }
+    medium: { rMin: 1.0, rMax: 1.3, aMin: 0.55, aMax: 0.78 }
   };
 
   /* Pre-render dot sprites once at every integer device-pixel size we need,
      then blit them 1:1 each frame. */
-  function makeMaster(size, coreRadius, glow) {
+  function makeMaster(size, coreRadius) {
     var c = document.createElement('canvas');
     c.width = c.height = size;
     var x = c.getContext('2d');
     var mid = size / 2;
-    if (glow) {
-      var glowR = coreRadius * 3.2;
-      var g = x.createRadialGradient(mid, mid, coreRadius * 0.9, mid, mid, glowR);
-      g.addColorStop(0, 'rgba(255,255,255,0.24)');
-      g.addColorStop(0.45, 'rgba(255,255,255,0.10)');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = g;
-      x.beginPath();
-      x.arc(mid, mid, glowR, 0, 6.284);
-      x.fill();
-    }
     x.fillStyle = '#fff';
     x.beginPath();
     x.arc(mid, mid, coreRadius, 0, 6.284);
@@ -77,25 +65,21 @@
   }
 
   var DOT_RATIO = 64 / 26;
-  var GLOW_RATIO = 160 / 22;
-  var SPRITE_SETS = {
-    medium: buildSizeSprites(makeMaster(64, 26, false), 16),
-    large: buildSizeSprites(makeMaster(160, 22, true), 48)
-  };
+  var DOT_SPRITES = buildSizeSprites(makeMaster(64, 26), 16);
 
-  /* Per 100 particles: 90 small, 9 medium, 1 large; largest-remainder
+  /* Per 100 particles: 95 small, 5 medium; largest-remainder
      rounding keeps the totals exact for any count. */
   function typeQuota(n) {
-    var raw = [n * 0.90, n * 0.09, n * 0.01];
-    var sizes = [Math.floor(raw[0]), Math.floor(raw[1]), Math.floor(raw[2])];
-    var left = n - (sizes[0] + sizes[1] + sizes[2]);
-    var order = [0, 1, 2].sort(function (a, b) {
+    var raw = [n * 0.95, n * 0.05];
+    var sizes = [Math.floor(raw[0]), Math.floor(raw[1])];
+    var left = n - (sizes[0] + sizes[1]);
+    var order = [0, 1].sort(function (a, b) {
       var fa = raw[a] - Math.floor(raw[a]);
       var fb = raw[b] - Math.floor(raw[b]);
       return (fb - fa) || (b - a);
     });
     for (var k = 0; k < left; k++) sizes[order[k]]++;
-    return { small: sizes[0], medium: sizes[1], large: sizes[2] };
+    return { small: sizes[0], medium: sizes[1] };
   }
 
   function makeParticle(type, extra) {
@@ -111,9 +95,8 @@
     if (p.isSmall) {
       p.devSize = Math.max(1, Math.round(p.radius * 2 * DPR));
     } else {
-      var ratio = type === 'large' ? GLOW_RATIO : DOT_RATIO;
-      var set = SPRITE_SETS[type];
-      var s = Math.max(1, Math.min(set.length - 1, Math.round(p.radius * ratio * DPR)));
+      var set = DOT_SPRITES;
+      var s = Math.max(1, Math.min(set.length - 1, Math.round(p.radius * DOT_RATIO * DPR)));
       p.sprite = set[s];
       p.half = p.sprite.width >> 1;
     }
@@ -191,7 +174,7 @@
 
     var eq = typeQuota(emitCount);
     for (var i = 0; i < emitCount; i++) {
-      var et = i < eq.small ? 'small' : i < eq.small + eq.medium ? 'medium' : 'large';
+      var et = i < eq.small ? 'small' : 'medium';
       var p = makeParticle(et, {});
       spawnEmission(p, true);
       emit.push(p);
@@ -199,7 +182,7 @@
 
     var fq = typeQuota(fieldCount);
     for (var j = 0; j < fieldCount; j++) {
-      var ft = j < fq.small ? 'small' : j < fq.small + fq.medium ? 'medium' : 'large';
+      var ft = j < fq.small ? 'small' : 'medium';
       field.push(makeParticle(ft, {
         x: Math.random() * W,
         y: Math.random() * H,
@@ -292,7 +275,7 @@
       }
     }
 
-    // Clear any sprite/glow pixels that cross into the shadow radius.
+    // Clear any sprite pixels that cross into the shadow radius.
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'destination-out';
     ctx.beginPath();
