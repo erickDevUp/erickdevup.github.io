@@ -8,45 +8,79 @@
   var ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  var W = 0, H = 0, dust = [], t = 0, raf = 0, running = false;
+  var COUNT = 140;
+  var W = 0, H = 0, cx = 0, cy = 0;
+  var particles = [], time = 0, last = 0, raf = 0, running = false;
+
+  function makeParticles() {
+    particles = [];
+    for (var i = 0; i < COUNT; i++) {
+      var ratio = 1.6 + Math.random() * 0.4; // disk-like orbit, wider than tall
+      // Inner ellipse sits just outside the bright ring; outer reaches the frame edges.
+      var minRx = 0.195 * ratio;
+      var maxRx = 0.48;
+      // Power falloff puts more specks near the hole, fewer toward the edges.
+      var falloff = Math.pow(Math.random(), 2.2);
+      var rxFrac = minRx + falloff * (maxRx - minRx);
+      var bright = Math.random() < 0.18;
+
+      particles.push({
+        rxFrac: rxFrac,
+        ryFrac: rxFrac / ratio,
+        theta: Math.random() * Math.PI * 2,
+        omega: (0.03 + 0.06 * (1 - falloff)) * (0.85 + Math.random() * 0.3),
+        radius: bright ? 1.2 + Math.random() * 0.8 : 0.5 + Math.random() * 0.6,
+        alpha: bright ? 0.75 + Math.random() * 0.23 : 0.12 + Math.random() * 0.33,
+        bright: bright,
+        twinkleSpeed: 0.5 + Math.random() * 1.4,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+  }
 
   function size() {
     var r = art.getBoundingClientRect();
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = r.width;
     H = r.height;
+    cx = W / 2;
+    cy = H / 2;
     canvas.width = Math.max(1, Math.round(W * dpr));
     canvas.height = Math.max(1, Math.round(H * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    dust = Array.from({ length: 70 }, function () {
-      return {
-        x: Math.random() * W,
-        y: Math.random() * H,
-        vx: (Math.random() - 0.5) * 0.14,
-        vy: -0.05 - Math.random() * 0.12,
-        r: 0.6 + Math.random() * 1.5,
-        a: 0.15 + Math.random() * 0.45
-      };
-    });
+    makeParticles();
   }
 
-  function frame() {
+  function frame(now) {
     if (!running) return;
+    if (!last) last = now;
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    time += dt;
+
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#8b5cf6';
-    t += 0.016;
-    for (var i = 0; i < dust.length; i++) {
-      var p = dust[i];
-      p.x += p.vx + Math.sin(t + p.y * 0.01) * 0.05;
-      p.y += p.vy;
-      if (p.y < -6) { p.y = H + 6; p.x = Math.random() * W; }
-      if (p.x < -6) p.x = W + 6;
-      if (p.x > W + 6) p.x = -6;
-      ctx.globalAlpha = p.a * (0.55 + 0.45 * Math.sin(t * 1.2 + p.x * 0.03));
+    ctx.fillStyle = '#fff';
+
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      p.theta += p.omega * dt;
+      var x = cx + p.rxFrac * W * Math.cos(p.theta);
+      var y = cy + p.ryFrac * W * Math.sin(p.theta);
+      var twinkle = 0.72 + 0.28 * Math.sin(time * p.twinkleSpeed + p.phase);
+      var a = p.alpha * twinkle;
+
+      if (p.bright) {
+        ctx.globalAlpha = a * 0.16;
+        ctx.beginPath();
+        ctx.arc(x, y, p.radius * 3.2, 0, 6.284);
+        ctx.fill();
+      }
+      ctx.globalAlpha = a;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, 6.284);
+      ctx.arc(x, y, p.radius, 0, 6.284);
       ctx.fill();
     }
+
     ctx.globalAlpha = 1;
     raf = requestAnimationFrame(frame);
   }
@@ -54,6 +88,7 @@
   function start() {
     if (running || reduceQuery.matches || W === 0 || H === 0) return;
     running = true;
+    last = 0;
     raf = requestAnimationFrame(frame);
   }
 
@@ -69,7 +104,6 @@
       stop();
       return;
     }
-    if (W === 0 || H === 0) size();
     start();
   }
 
@@ -77,7 +111,6 @@
   window.addEventListener('resize', function () {
     clearTimeout(rt);
     rt = setTimeout(function () {
-      if (reduceQuery.matches) return;
       size();
     }, 180);
   });

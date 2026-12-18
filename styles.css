@@ -19,14 +19,14 @@ body {
   color: var(--fg);
   font-family: var(--serif);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .page {
   max-width: 1180px;
   margin: 0 auto;
   padding: 34px 34px 30px;
-  overflow: hidden;
+  overflow-x: clip;
   position: relative;
 }
 
@@ -171,32 +171,47 @@ ul.contact li a { border: 0; }
 
 /* ---- art ---- */
 .artwrap {
-  position: relative;
+  position: sticky;
+  top: 28px;
+  justify-self: end;
+  width: min(100%, calc((100vh - 140px) * .75));
   margin: 0;
   aspect-ratio: 3 / 4;
   overflow: hidden;
 }
 
 @media (max-width: 760px) {
-  .artwrap { aspect-ratio: 4 / 5; }
+  .artwrap {
+    position: relative;
+    justify-self: auto;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+  }
 }
 
-.artwrap img {
+.art-scale {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+  animation: approach 60s cubic-bezier(.25, .08, .2, 1) forwards;
+  will-change: transform;
+}
+
+@keyframes approach {
+  from { transform: scale(1); }
+  to { transform: scale(1.3); }
+}
+
+.art-scale img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  animation: breathe 9s ease-in-out infinite;
 }
 
-@keyframes breathe {
-  0%, 100% { transform: scale(1.01); }
-  50% { transform: scale(1.045); }
-}
-
-.artwrap canvas {
+.art-scale canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -215,7 +230,7 @@ ul.contact li a { border: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .artwrap img { animation: none; }
+  .art-scale { animation: none; }
 }
 
 /* ---- footer ---- */
