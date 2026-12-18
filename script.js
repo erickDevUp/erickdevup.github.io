@@ -34,7 +34,7 @@
   var DUST_TYPES = {
     small: { rMin: 0.35, rMax: 0.85, aMin: 0.16, aMax: 0.48 },
     medium: { rMin: 1.0, rMax: 1.3, aMin: 0.55, aMax: 0.78 },
-    bright: { rMin: 1.4, rMax: 2.0, aMin: 0.82, aMax: 0.98 }
+    large: { rMin: 2.0, rMax: 2.8, aMin: 0.82, aMax: 0.98 }
   };
 
   /* Pre-render dot sprites once at every integer device-pixel size we need,
@@ -80,19 +80,25 @@
   var GLOW_RATIO = 160 / 22;
   var SPRITE_SETS = {
     medium: buildSizeSprites(makeMaster(64, 26, false), 16),
-    bright: buildSizeSprites(makeMaster(160, 22, true), 40)
+    large: buildSizeSprites(makeMaster(160, 22, true), 48)
   };
 
-  // Per 10 particles: 8 small, 1 medium, 1 bright.
-  function typeFor(i) {
-    var m = i % 10;
-    if (m === 8) return 'medium';
-    if (m === 9) return 'bright';
-    return 'small';
+  /* Per 100 particles: 90 small, 9 medium, 1 large; largest-remainder
+     rounding keeps the totals exact for any count. */
+  function typeQuota(n) {
+    var raw = [n * 0.90, n * 0.09, n * 0.01];
+    var sizes = [Math.floor(raw[0]), Math.floor(raw[1]), Math.floor(raw[2])];
+    var left = n - (sizes[0] + sizes[1] + sizes[2]);
+    var order = [0, 1, 2].sort(function (a, b) {
+      var fa = raw[a] - Math.floor(raw[a]);
+      var fb = raw[b] - Math.floor(raw[b]);
+      return (fb - fa) || (b - a);
+    });
+    for (var k = 0; k < left; k++) sizes[order[k]]++;
+    return { small: sizes[0], medium: sizes[1], large: sizes[2] };
   }
 
-  function makeParticle(i, extra) {
-    var type = typeFor(i);
+  function makeParticle(type, extra) {
     var t = DUST_TYPES[type];
     var p = extra;
     p.type = type;
@@ -105,7 +111,7 @@
     if (p.isSmall) {
       p.devSize = Math.max(1, Math.round(p.radius * 2 * DPR));
     } else {
-      var ratio = type === 'bright' ? GLOW_RATIO : DOT_RATIO;
+      var ratio = type === 'large' ? GLOW_RATIO : DOT_RATIO;
       var set = SPRITE_SETS[type];
       var s = Math.max(1, Math.min(set.length - 1, Math.round(p.radius * ratio * DPR)));
       p.sprite = set[s];
@@ -183,14 +189,18 @@
     emit = [];
     field = [];
 
+    var eq = typeQuota(emitCount);
     for (var i = 0; i < emitCount; i++) {
-      var p = makeParticle(i, {});
+      var et = i < eq.small ? 'small' : i < eq.small + eq.medium ? 'medium' : 'large';
+      var p = makeParticle(et, {});
       spawnEmission(p, true);
       emit.push(p);
     }
 
+    var fq = typeQuota(fieldCount);
     for (var j = 0; j < fieldCount; j++) {
-      field.push(makeParticle(j, {
+      var ft = j < fq.small ? 'small' : j < fq.small + fq.medium ? 'medium' : 'large';
+      field.push(makeParticle(ft, {
         x: Math.random() * W,
         y: Math.random() * H,
         vx: (Math.random() - 0.5) * 0.5,
