@@ -12,12 +12,24 @@
   var RING_RATIO = 0.127; // outer photon-ring radius as a fraction of displayed image width
   var IMG_W = 1376, IMG_H = 1840;
   var HOLE_X = 0.501, HOLE_Y = 0.491; // black hole center in image coordinates
-  var ZOOM_TARGET = 2.0;
-  var ZOOM_TAU = 25; // seconds; scale(t) = S - (S - 1) * exp(-t / tau)
+  var ZOOM_TARGET = 2.5;
+  // tau=145s matches the requested pacing: +10% at 10s, +28% at 30s, +51% at 60s.
+  var ZOOM_TAU = 145;
   var artScale = document.querySelector('.art-scale');
+  var artWrap = document.querySelector('.artwrap');
   var W = 0, H = 0, DPR = 1;
   var emit = [], field = [];
   var time = 0, zoomTime = 0, last = 0, raf = 0, running = false;
+  var artInView = !('IntersectionObserver' in window);
+  if ('IntersectionObserver' in window && artWrap) {
+    artInView = false;
+    var artObserver = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        artInView = entries[i].isIntersecting && entries[i].intersectionRatio >= 0.15;
+      }
+    }, { threshold: [0, 0.15, 0.5] });
+    artObserver.observe(artWrap);
+  }
 
   var DUST_TYPES = {
     small: { rMin: 0.35, rMax: 0.85, aMin: 0.16, aMax: 0.48 },
@@ -225,8 +237,10 @@
     var dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     time += dt;
-    zoomTime += dt;
-    applyZoom();
+    if (artInView) {
+      zoomTime += dt;
+      applyZoom();
+    }
 
     var hole = holeGeometry();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
