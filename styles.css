@@ -197,7 +197,7 @@ ul.contact li a { border: 0; }
     position: relative;
     justify-self: auto;
     width: 100%;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 3 / 4;
   }
 }
 
@@ -205,13 +205,8 @@ ul.contact li a { border: 0; }
   position: absolute;
   inset: 0;
   transform-origin: 50% 50%;
-  animation: approach 60s cubic-bezier(.25, .08, .2, 1) forwards;
+  transform: scale(1);
   will-change: transform;
-}
-
-@keyframes approach {
-  from { transform: scale(1); }
-  to { transform: scale(1.3); }
 }
 
 .art-scale img {
@@ -231,10 +226,6 @@ ul.contact li a { border: 0; }
   color: var(--dim);
   text-align: right;
   z-index: 3;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .art-scale { animation: none; }
 }
 
 /* ---- footer ---- */

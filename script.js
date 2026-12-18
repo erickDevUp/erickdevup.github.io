@@ -9,10 +9,15 @@
   if (!ctx) return;
 
   var TAU = Math.PI * 2;
-  var RING_RATIO = 0.162; // bright ring radius as a fraction of displayed image width
+  var RING_RATIO = 0.127; // outer photon-ring radius as a fraction of displayed image width
+  var IMG_W = 1376, IMG_H = 1840;
+  var HOLE_X = 0.501, HOLE_Y = 0.491; // black hole center in image coordinates
+  var ZOOM_TARGET = 2.0;
+  var ZOOM_TAU = 25; // seconds; scale(t) = S - (S - 1) * exp(-t / tau)
+  var artScale = document.querySelector('.art-scale');
   var W = 0, H = 0, DPR = 1;
   var emit = [], field = [];
-  var time = 0, last = 0, raf = 0, running = false;
+  var time = 0, zoomTime = 0, last = 0, raf = 0, running = false;
 
   var DUST_TYPES = {
     small: { rMin: 0.35, rMax: 0.85, aMin: 0.16, aMax: 0.48 },
@@ -97,59 +102,57 @@
     return p;
   }
 
-  /* The hole center and ring radius follow the live art rect, so the emission
-     stays glued to the art through sticky scroll, resize and the slow zoom. */
+  /* Hole center and ring radius follow the live, object-fit: cover art rect,
+     so the emission stays glued to the art through sticky scroll, resize
+     and the JS-driven approach zoom. */
   function holeGeometry() {
     var r = artImg.getBoundingClientRect();
+    var k = Math.max(r.width / IMG_W, r.height / IMG_H);
+    var dW = IMG_W * k;
+    var dH = IMG_H * k;
+    var left = r.left + (r.width - dW) / 2;
+    var top = r.top + (r.height - dH) / 2;
     return {
-      x: r.left + r.width / 2,
-      y: r.top + r.height / 2,
-      ring: r.width * RING_RATIO
+      x: left + dW * HOLE_X,
+      y: top + dH * HOLE_Y,
+      ring: dW * RING_RATIO
     };
   }
 
-  /* Place one emitted speck right on its source (ring, disk band, shadow rim
-     or halo band) with an outward trajectory in ring-radius units. */
+  /* Place one emitted speck on a luminous source outside the shadow (photon
+     ring, disk band, or the halo band just outside the ring) with an outward
+     trajectory in ring-radius units. */
   function spawnEmission(p, initial) {
     var r = Math.random();
-    var theta, r0, speedScale = 1;
+    var theta, r0;
 
-    if (r < 0.36) {
-      // Bright photon ring around the shadow.
+    if (r < 0.48) {
+      // Bright photon ring around the shadow (r0 1.00-1.05 R).
       theta = Math.random() * TAU;
-      r0 = 1.0 + (Math.random() - 0.5) * 0.03;
+      r0 = 1.0 + Math.random() * 0.05;
       p.sx = Math.cos(theta) * r0;
       p.sy = Math.sin(theta) * r0;
-      p.phi = theta + (Math.random() - 0.5) * 0.18;
-      p.curl = (Math.random() - 0.5) * 0.055;
-    } else if (r < 0.64) {
-      // Horizontal accretion disk band, from the ring out to ~3R.
+      p.phi = theta + (Math.random() - 0.5) * 0.12;
+      p.curl = (Math.random() - 0.5) * 0.03;
+    } else if (r < 0.86) {
+      // Horizontal accretion disk band outside the shadow (|x| 1.1-3 R).
       var side = Math.random() < 0.5 ? -1 : 1;
-      var mag = 1.0 + Math.pow(Math.random(), 1.7) * 2.0;
+      var mag = 1.1 + Math.pow(Math.random(), 1.7) * 1.9;
       p.sx = side * mag;
       p.sy = (Math.random() * 2 - 1) * 0.055;
-      p.phi = Math.atan2(p.sy, p.sx) + (Math.random() - 0.5) * 0.34;
-      p.curl = (Math.random() - 0.5) * 0.04;
-    } else if (r < 0.90) {
-      // From the black hole itself: shadow interior near the rim.
-      theta = Math.random() * TAU;
-      r0 = 0.35 + Math.pow(Math.random(), 0.7) * 0.62;
-      p.sx = Math.cos(theta) * r0;
-      p.sy = Math.sin(theta) * r0;
-      p.phi = theta + (Math.random() - 0.5) * 0.22;
-      p.curl = (Math.random() - 0.5) * 0.06;
-      speedScale = 0.8;
+      p.phi = Math.atan2(p.sy, p.sx) + (Math.random() - 0.5) * 0.22;
+      p.curl = (Math.random() - 0.5) * 0.025;
     } else {
-      // A few start in the halo band just outside the ring.
+      // A few start in the halo band immediately outside the ring.
       theta = Math.random() * TAU;
-      r0 = 1.02 + Math.random() * 0.45;
+      r0 = 1.05 + Math.random() * 0.45;
       p.sx = Math.cos(theta) * r0;
       p.sy = Math.sin(theta) * r0;
-      p.phi = theta + (Math.random() - 0.5) * 0.2;
-      p.curl = (Math.random() - 0.5) * 0.05;
+      p.phi = theta + (Math.random() - 0.5) * 0.15;
+      p.curl = (Math.random() - 0.5) * 0.03;
     }
 
-    p.v0 = (0.55 + Math.random() * 0.55) * speedScale; // ring radii per second near the source
+    p.v0 = 0.10 + Math.random() * 0.12; // calm 0.10-0.22 R/s drift near the source
     // Most specks stay in a thick band near their source; a smaller share
     // travels farther to carry the spray out across the page.
     p.scaleD = Math.random() < 0.24 ? 3.6 : 0.7;
@@ -211,12 +214,19 @@
     }
   }
 
+  function applyZoom() {
+    var scale = ZOOM_TARGET - (ZOOM_TARGET - 1) * Math.exp(-zoomTime / ZOOM_TAU);
+    if (artScale) artScale.style.transform = 'scale(' + scale.toFixed(5) + ')';
+  }
+
   function frame(now) {
     if (!running) return;
     if (!last) last = now;
     var dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     time += dt;
+    zoomTime += dt;
+    applyZoom();
 
     var hole = holeGeometry();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -235,7 +245,7 @@
 
     for (var j = 0; j < emit.length; j++) {
       var p = emit[j];
-      // Outward travel that slows with distance, then re-emits at the source.
+      // Slow outward drift with gentle deceleration; re-emits at the source.
       p.d += (p.v0 / (1 + 0.25 * p.d)) * dt;
       if (p.d >= p.maxD) spawnEmission(p, false);
 
@@ -248,10 +258,20 @@
       var phi = p.phi + p.curl * p.d;
       var nx = p.sx + p.d * Math.cos(phi);
       var ny = p.sy + p.d * Math.sin(phi);
-      drawParticle(p, hole.x + nx * hole.ring, hole.y + ny * hole.ring, distFade * lifeFade);
+      // Never draw anything inside the shadow.
+      if (nx * nx + ny * ny >= 1.0) {
+        drawParticle(p, hole.x + nx * hole.ring, hole.y + ny * hole.ring, distFade * lifeFade);
+      }
     }
 
+    // Clear any sprite/glow pixels that cross into the shadow radius.
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.arc(hole.x * DPR, hole.y * DPR, hole.ring * DPR + 1, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
     raf = requestAnimationFrame(frame);
   }
 
@@ -269,9 +289,15 @@
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
 
+  function resetZoom() {
+    zoomTime = 0;
+    if (artScale) artScale.style.transform = 'scale(1)';
+  }
+
   function applyMotion() {
     if (reduceQuery.matches) {
       stop();
+      resetZoom();
       return;
     }
     start();
