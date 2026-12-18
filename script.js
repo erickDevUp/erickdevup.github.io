@@ -15,7 +15,7 @@
   var IMG_W = 1376, IMG_H = 1840;
   var HOLE_X = 0.501, HOLE_Y = 0.491; // black hole center in image coordinates
   var ZOOM_START = 0.58; // far away at first; halo fully visible at every scale
-  var ZOOM_TAU = 10;     // seconds; clearly perceptible approach that still eases out
+  var ZOOM_TAU = 25;     // seconds; calm decelerating approach, still visibly creeping
   var ZOOM_WIDTH = 0.70; // final lit halo width as a fraction of viewport width
   var LIT_W = 0.895;     // lit bbox width as a fraction of the frame width
   var LIT_H = 0.212;     // lit bbox height as a fraction of the frame height

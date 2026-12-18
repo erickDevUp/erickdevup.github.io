@@ -20,6 +20,8 @@ body {
   font-family: var(--serif);
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  /* subtle dark halo keeps glyphs readable over bright particles/halo */
+  text-shadow: 0 0 6px var(--bg), 0 0 14px var(--bg), 0 0 22px var(--bg);
 }
 
 .page {
@@ -27,7 +29,25 @@ body {
   margin: 0 auto;
   padding: 34px 34px 30px;
   position: relative;
+  z-index: 3;
+}
+
+/* Soft text-column scrim: bg-coloured, no hard edge, sits above the art
+   layer and below the copy so letters stay readable over the bright halo. */
+.text-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
   z-index: 2;
+  background: linear-gradient(90deg,
+    rgba(10, 10, 11, 0) 0,
+    rgba(10, 10, 11, .88) 9vw,
+    rgba(10, 10, 11, .88) 52vw,
+    rgba(10, 10, 11, 0) 62vw);
+}
+
+@media (max-width: 760px) {
+  .text-scrim { display: none; }
 }
 
 /* ---- full-viewport particle layer ---- */
@@ -267,6 +287,7 @@ ul.contact li a { border: 0; }
   font: 600 13px/1 var(--ui);
   border: 0;
   z-index: 10;
+  text-shadow: none;
 }
 
 .skip:focus { left: 12px; }
