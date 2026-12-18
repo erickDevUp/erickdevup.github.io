@@ -205,8 +205,12 @@ ul.contact li a { border: 0; }
   position: absolute;
   inset: 0;
   transform-origin: 50% 50%;
-  transform: scale(1);
+  transform: scale(.58);
   will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art-scale { transform: scale(.97); }
 }
 
 .art-scale img {

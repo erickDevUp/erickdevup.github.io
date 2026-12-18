@@ -12,9 +12,9 @@
   var RING_RATIO = 0.127; // outer photon-ring radius as a fraction of displayed image width
   var IMG_W = 1376, IMG_H = 1840;
   var HOLE_X = 0.501, HOLE_Y = 0.491; // black hole center in image coordinates
-  var ZOOM_TARGET = 2.5;
-  // tau=145s matches the requested pacing: +10% at 10s, +28% at 30s, +51% at 60s.
-  var ZOOM_TAU = 145;
+  var ZOOM_START = 0.58; // far away at first; halo fully visible at every scale
+  var ZOOM_FIT = 0.97;   // fit limit: full lit halo still inside the frame
+  var ZOOM_TAU = 75;     // seconds; slow creeping approach
   var artScale = document.querySelector('.art-scale');
   var artWrap = document.querySelector('.artwrap');
   var W = 0, H = 0, DPR = 1;
@@ -226,9 +226,13 @@
     }
   }
 
+  function setScale(v) {
+    if (artScale) artScale.style.transform = 'scale(' + v.toFixed(5) + ')';
+  }
+
   function applyZoom() {
-    var scale = ZOOM_TARGET - (ZOOM_TARGET - 1) * Math.exp(-zoomTime / ZOOM_TAU);
-    if (artScale) artScale.style.transform = 'scale(' + scale.toFixed(5) + ')';
+    var scale = ZOOM_FIT - (ZOOM_FIT - ZOOM_START) * Math.exp(-zoomTime / ZOOM_TAU);
+    setScale(scale);
   }
 
   function frame(now) {
@@ -305,7 +309,7 @@
 
   function resetZoom() {
     zoomTime = 0;
-    if (artScale) artScale.style.transform = 'scale(1)';
+    setScale(ZOOM_FIT);
   }
 
   function applyMotion() {
@@ -331,6 +335,7 @@
     reduceQuery.addListener(applyMotion);
   }
 
+  setScale(reduceQuery.matches ? ZOOM_FIT : ZOOM_START);
   size();
   applyMotion();
 })();
