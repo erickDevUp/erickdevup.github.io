@@ -9,14 +9,60 @@
   if (!ctx) return;
 
   var HALO_ASPECT = 1.8; // elliptical halo, wider than tall like the disk
-  var W = 0, H = 0;
+  var W = 0, H = 0, DPR = 1;
   var halo = [], field = [];
   var time = 0, last = 0, raf = 0, running = false;
 
   var DUST_TYPES = {
-    small: { rMin: 0.35, rMax: 0.85, aMin: 0.16, aMax: 0.48, glow: 0 },
-    medium: { rMin: 1.0, rMax: 1.3, aMin: 0.55, aMax: 0.78, glow: 0 },
-    bright: { rMin: 1.4, rMax: 2.0, aMin: 0.82, aMax: 0.98, glow: 0.16 }
+    small: { rMin: 0.35, rMax: 0.85, aMin: 0.16, aMax: 0.48 },
+    medium: { rMin: 1.0, rMax: 1.3, aMin: 0.55, aMax: 0.78 },
+    bright: { rMin: 1.4, rMax: 2.0, aMin: 0.82, aMax: 0.98 }
+  };
+
+  /* Pre-render dot sprites once at every integer pixel size we need, then
+     blit them 1:1 (integer device pixels) each frame. */
+  function makeMaster(size, coreRadius, glow) {
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var x = c.getContext('2d');
+    var mid = size / 2;
+    if (glow) {
+      var glowR = coreRadius * 3.2;
+      var g = x.createRadialGradient(mid, mid, coreRadius * 0.9, mid, mid, glowR);
+      g.addColorStop(0, 'rgba(255,255,255,0.24)');
+      g.addColorStop(0.45, 'rgba(255,255,255,0.10)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g;
+      x.beginPath();
+      x.arc(mid, mid, glowR, 0, 6.284);
+      x.fill();
+    }
+    x.fillStyle = '#fff';
+    x.beginPath();
+    x.arc(mid, mid, coreRadius, 0, 6.284);
+    x.fill();
+    return c;
+  }
+
+  function buildSizeSprites(master, maxSize) {
+    var arr = [null];
+    for (var s = 1; s <= maxSize; s++) {
+      var c = document.createElement('canvas');
+      c.width = c.height = s;
+      var x = c.getContext('2d');
+      x.imageSmoothingEnabled = true;
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(master, 0, 0, s, s);
+      arr.push(c);
+    }
+    return arr;
+  }
+
+  var DOT_RATIO = 64 / 26;
+  var GLOW_RATIO = 160 / 22;
+  var SPRITE_SETS = {
+    medium: buildSizeSprites(makeMaster(64, 26, false), 16),
+    bright: buildSizeSprites(makeMaster(160, 22, true), 40)
   };
 
   // Per 10 particles: 8 small, 1 medium, 1 bright.
@@ -32,11 +78,22 @@
     var t = DUST_TYPES[type];
     var p = extra;
     p.type = type;
+    p.isSmall = type === 'small';
     p.radius = t.rMin + Math.pow(Math.random(), 1.5) * (t.rMax - t.rMin);
     p.alpha = t.aMin + Math.random() * (t.aMax - t.aMin);
-    p.glow = t.glow;
     p.twinkleSpeed = 0.5 + Math.random() * 1.4;
     p.phase = Math.random() * Math.PI * 2;
+
+    if (p.isSmall) {
+      // 1-3 device px specks; fillRect is the fastest path for 80% of dots.
+      p.devSize = Math.max(1, Math.round(p.radius * 2 * DPR));
+    } else {
+      var ratio = type === 'bright' ? GLOW_RATIO : DOT_RATIO;
+      var set = SPRITE_SETS[type];
+      var s = Math.max(1, Math.min(set.length - 1, Math.round(p.radius * ratio * DPR)));
+      p.sprite = set[s];
+      p.half = p.sprite.width >> 1;
+    }
     return p;
   }
 
@@ -67,13 +124,13 @@
     var rMax = Math.max(maxEllipticalRadius(hole.x, hole.y) * 1.12, rMin + 300);
 
     // More particles on larger viewports, always a multiple of 10.
-    var total = Math.round((W * H) / 1000 / 10) * 10;
-    total = Math.max(300, Math.min(2000, total));
-    var haloCount = Math.round((total * 0.85) / 10) * 10;
+    var total = Math.round((W * H) / 430 / 10) * 10;
+    total = Math.max(500, Math.min(4000, total));
+    var haloCount = Math.round((total * 0.91) / 10) * 10;
     var fieldCount = total - haloCount;
 
-    // Decaying radial density: most halo dust hugs the bright ring.
-    var scale = Math.max(hole.ring * 0.9, 0.06 * Math.min(W, H));
+    // Steep decaying radial density: a thick cloud hugs the bright ring.
+    var scale = Math.max(hole.ring * 0.65, 0.04 * Math.min(W, H));
     var span = 1 - Math.exp(-(rMax - rMin) / scale);
 
     halo = [];
@@ -108,29 +165,27 @@
 
   function size() {
     var r = canvas.getBoundingClientRect();
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
     W = r.width;
     H = r.height;
-    canvas.width = Math.max(1, Math.round(W * dpr));
-    canvas.height = Math.max(1, Math.round(H * dpr));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvas.width = Math.max(1, Math.round(W * DPR));
+    canvas.height = Math.max(1, Math.round(H * DPR));
+    // Draw in device pixels so sprite blits stay 1:1.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     makeParticles();
   }
 
   function drawParticle(p, x, y) {
     var twinkle = 0.72 + 0.28 * Math.sin(time * p.twinkleSpeed + p.phase);
-    var a = p.alpha * twinkle;
+    var px = Math.round(x * DPR);
+    var py = Math.round(y * DPR);
+    ctx.globalAlpha = p.alpha * twinkle;
 
-    if (p.glow) {
-      ctx.globalAlpha = a * p.glow;
-      ctx.beginPath();
-      ctx.arc(x, y, p.radius * 3.2, 0, 6.284);
-      ctx.fill();
+    if (p.isSmall) {
+      ctx.fillRect(px, py, p.devSize, p.devSize);
+    } else {
+      ctx.drawImage(p.sprite, px - p.half, py - p.half);
     }
-    ctx.globalAlpha = a;
-    ctx.beginPath();
-    ctx.arc(x, y, p.radius, 0, 6.284);
-    ctx.fill();
   }
 
   function frame(now) {
@@ -141,7 +196,9 @@
     time += dt;
 
     var hole = holeCenter();
-    ctx.clearRect(0, 0, W, H);
+    var ow = canvas.width;
+    var oh = canvas.height;
+    ctx.clearRect(0, 0, ow, oh);
     ctx.fillStyle = '#fff';
 
     for (var i = 0; i < field.length; i++) {
@@ -182,7 +239,7 @@
     running = false;
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
-    ctx.clearRect(0, 0, W, H);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
 
   function applyMotion() {
